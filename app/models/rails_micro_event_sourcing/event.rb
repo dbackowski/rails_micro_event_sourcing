@@ -9,6 +9,7 @@ module RailsMicroEventSourcing
     validate :aggregate_must_be_valid, if: :aggregate_class, on: :create
     before_create :capture_metadata
     before_create :apply_to_aggregate, if: :aggregate_class
+    before_create :ensure_eventable_id_intact
 
     class << self
       def aggregate_class(klass = nil)
@@ -34,6 +35,7 @@ module RailsMicroEventSourcing
 
       def backfill!(aggregate, payload: nil, created_at: nil, metadata: nil)
         ensure_backfillable!(aggregate)
+        ensure_eventable_id_fits!(aggregate, type_for_attribute('eventable_id').cast(aggregate.id))
 
         # The row lock an event takes, so overlapping backfills — and events —
         # go in turn and the second sees the first's row. The snapshot is read
@@ -45,6 +47,18 @@ module RailsMicroEventSourcing
 
           insert_genesis(current, payload:, created_at:, metadata:)
         end
+      end
+
+      # eventable_id is a bigint unless the host's migration says otherwise, and
+      # a UUID cast into one is cut to its leading digits: the event would point
+      # at nothing, or at another record's history. Array: a composite key is
+      # linked by its `id` member.
+      def ensure_eventable_id_fits!(record, stored) # :nodoc:
+        return if Array(record.id).map(&:to_s).include?(stored.to_s)
+
+        raise ArgumentError,
+              "#{record.class} id #{record.id.inspect} does not fit #{table_name}.eventable_id, which would " \
+              "store #{stored.inspect} — change the column's type to :uuid, or to :string if your models mix key types."
       end
 
       private
@@ -168,6 +182,16 @@ module RailsMicroEventSourcing
       # runs on this object, after the transaction, and must not write past the
       # guard. Only what was opened — after an earlier raise `opened` is nil.
       opened&.disable_write_access!
+    end
+
+    # `target` is the record as linked — by apply_to_aggregate, eventable: or
+    # `events` — and unlike `eventable` never loads one by the stored id. Stale
+    # means eventable_id was reassigned since, so it is not what gets stored.
+    def ensure_eventable_id_intact
+      link = association(:eventable)
+      return if link.target.nil? || link.stale_target?
+
+      self.class.ensure_eventable_id_fits!(link.target, self[:eventable_id])
     end
 
     def ensure_aggregate_is_eventable!

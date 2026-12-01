@@ -83,6 +83,31 @@ bin/rails db:migrate
 This creates the `rails_micro_event_sourcing_events` table. No columns are added to
 your own tables.
 
+### UUID primary keys
+
+`eventable_id`, the column linking an event to its record, is a `bigint`. If your models
+use other keys, set its type in the copied migration before running it:
+
+```ruby
+t.references :eventable, polymorphic: true, index: false, type: :uuid
+```
+
+Use `type: :string` if some models have integer keys and others UUIDs. `event.aggregate_id`
+then returns a string for all of them (`"5"`, not `5`).
+
+On a table that already exists, change the column in a new migration. Converting to
+`:string` keeps the integer ids already stored:
+
+```ruby
+change_column :rails_micro_event_sourcing_events, :eventable_id, :string
+```
+
+Writing an event for a record whose key doesn't fit the column raises `ArgumentError`.
+Without that check PostgreSQL would be sent the UUID's leading digits, or `0`, and the
+event would point at nothing or at another record's history. The check covers records
+linked through `aggregate_id:`, `eventable:`, `customer.events` and `backfill!`; a raw
+`eventable_id:` is not checked.
+
 ## Usage
 
 ### 1. Make a model an aggregate
@@ -543,7 +568,8 @@ Customer::Events::CustomerCreated.backfill!(
 - the record isn't an instance of the event's `aggregate_class` — a genesis row can't
   be taken back, and a wrong one would block the right backfill for good;
 - the `aggregate_class` doesn't include `RailsMicroEventSourcing::Eventable`;
-- the record isn't persisted yet (it has no id to attach the audit row to).
+- the record isn't persisted yet (it has no id to attach the audit row to);
+- its key doesn't fit `eventable_id` (see [UUID primary keys](#uuid-primary-keys)).
 
 Records hidden by a `default_scope` (discard, acts_as_paranoid) can be backfilled: pass
 them in, e.g. from `Customer.unscoped.find_each`.

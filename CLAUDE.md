@@ -56,6 +56,8 @@ service objects.
 4. `before_create :apply_to_aggregate` — raises if the payload or `aggregate_id` changed
    since step 2, then saves the aggregate with `validate: false` (step 2 already
    validated this exact object), links `eventable`.
+5. `before_create :ensure_eventable_id_intact` — raises if the linked record's id was
+   changed by the cast to `eventable_id`. Runs for aggregate-less events too.
 
 Before any of that, `save`/`save!` clear the memoized aggregate, so nothing built
 outside this save is reused.
@@ -136,6 +138,14 @@ so concurrent writers to one aggregate serialize.
   record untouched, nothing raised. The mirror of the `aggregate_id` rule above:
   aggregate events take `aggregate_id:`, facts take `eventable:`. See
   [aggregate_lookup_test.rb](test/models/aggregate_lookup_test.rb).
+- **A linked record's id must survive the cast to `eventable_id`.** The column is a
+  `bigint` by default and Rails casts a UUID into it with `to_i` (`550e8400-…` → 550,
+  `aaaaaaaa-…` → 0), so events pointed nowhere or shared another record's history, with
+  nothing raised. `ensure_eventable_id_intact` must stay after `apply_to_aggregate`,
+  which sets the link, and must read the association's `target`, not `eventable`, which
+  would load by the already-cast id. In `backfill!` the check must precede `exists?`: a
+  cut id matches another record's event there and returns `nil`. See
+  [uuid_aggregate_test.rb](test/models/uuid_aggregate_test.rb).
 - **`backfill!` does not apply onto the aggregate** — it only inserts a backdated audit
   row (full-attribute snapshot, `created_at` from the record), and returns `nil` if the
   aggregate already has *any* event. Idempotent by design. The guard is on the base
