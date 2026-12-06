@@ -201,7 +201,7 @@ event_attributes :first_name, :last_name, :email
 
 def apply(aggregate)
   super
-  aggregate.email_domain = email.split("@").last # given an email_domain column
+  aggregate.email_domain = email.to_s.split("@").last # given an email_domain column
 end
 ```
 
@@ -215,10 +215,21 @@ class AccountCredited < RailsMicroEventSourcing::Event
   validates :amount, numericality: { greater_than: 0 }
 
   def apply(account)
-    account.balance += amount # no super: Account has no amount= setter
+    account.balance += amount.to_d # no super: Account has no amount= setter
   end
 end
 ```
+
+Payload values are stored as JSON, and `apply` gets them in that form: decimals, dates
+and times arrive as strings, and values from `params` stay strings. A copy through
+`super` is fine, because the model's setters cast them; arithmetic and comparisons in
+your own code need a cast first, like the `to_d` above. Without it, `"10" * 2` is
+`"1010"` and `"0"` is truthy.
+
+`apply` also runs *before* the event's own validations, so it must not raise on invalid
+input: an exception there escapes `save` instead of returning `false`. `to_d` turns
+`"abc"` or `nil` into 0, the validation then rejects the event, and nothing is written.
+That is also why the example above calls `email.to_s`.
 
 Skipping `super` also skips the setter check, so the override has to handle every
 attribute itself.
