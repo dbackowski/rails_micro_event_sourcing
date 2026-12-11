@@ -617,6 +617,22 @@ The row stays, its history stays linked, and the deletion itself is in the log w
 [metadata](#metadata) — who did it and when. Hiding deleted rows from queries is up to
 you (a scope such as `where(deleted_at: nil)`).
 
+If that scope is a `default_scope`, events can't reach deleted rows. An event finds its
+record through the model's `default_scope`, so a hidden row is treated as missing, and
+`save` returns `false` with "does not reference an existing record". To restore or fix a
+deleted record, run the event inside `unscoped`:
+
+```ruby
+Customer.unscoped do
+  Customer::Events::CustomerRestored.create!(aggregate_id: customer.id, deleted_at: nil)
+end
+```
+
+The scoped lookup is deliberate. With a tenant scope such as
+`default_scope { where(account_id: Current.account_id) }`, it is what stops an
+`aggregate_id` from another tenant from updating that tenant's record. Only wrap events
+in `unscoped` where reaching hidden rows is what you mean.
+
 On an `enforce_events_only!` model this is the *only* route: `destroy` raises
 `ActiveRecord::ReadOnlyRecord` like any other direct write. `customer.delete` still
 goes through, as [the guard section](#what-the-guard-does-and-doesnt-cover) says, but

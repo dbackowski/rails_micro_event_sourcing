@@ -138,6 +138,12 @@ so concurrent writers to one aggregate serialize.
   record untouched, nothing raised. The mirror of the `aggregate_id` rule above:
   aggregate events take `aggregate_id:`, facts take `eventable:`. See
   [aggregate_lookup_test.rb](test/models/aggregate_lookup_test.rb).
+- **The aggregate lookup honours the model's `default_scope`; don't make it `unscoped`.**
+  A soft-delete scope then hides deleted rows from events, but a tenant scope is what
+  stops a forged `aggregate_id` updating another tenant's record, and the gem can't
+  tell the two apart. Callers opt out with `Model.unscoped { … }` (README, Deleting an
+  aggregate). `backfill!` is unscoped because it only inserts a log row. See
+  [aggregate_default_scope_test.rb](test/models/aggregate_default_scope_test.rb).
 - **A linked record's id must survive the cast to `eventable_id`.** The column is a
   `bigint` by default and Rails casts a UUID into it with `to_i` (`550e8400-…` → 550,
   `aaaaaaaa-…` → 0), so events pointed nowhere or shared another record's history, with
