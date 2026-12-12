@@ -24,6 +24,7 @@ Gem::Specification.new do |spec|
     Dir['{app,db,lib}/**/*', 'MIT-LICENSE', 'README.md']
   end
 
+  spec.add_dependency 'activerecord', '>= 8.1', '< 9'
   spec.add_dependency 'pg', '~> 1.1'
-  spec.add_dependency 'rails', '>= 8.1'
+  spec.add_dependency 'railties', '>= 8.1', '< 9'
 end

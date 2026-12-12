@@ -9,7 +9,6 @@ Rails.application.configure do
   config.cache_store = :null_store
   config.action_dispatch.show_exceptions = :rescuable
   config.action_controller.allow_forgery_protection = false
-  config.active_job.queue_adapter = :test
   config.active_support.deprecation = :stderr
   config.action_controller.raise_on_missing_callback_actions = true
 end
