@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-class CreateRailsMicroEventSourcingEvents < ActiveRecord::Migration[7.1]
+class CreateRailsMicroEventSourcingEvents < ActiveRecord::Migration[8.1]
   def change
     create_table :rails_micro_event_sourcing_events do |t|
       t.string :type, null: false

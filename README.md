@@ -46,7 +46,7 @@ flowchart TD
 ```
 
 The model row is the source of truth; the event row is a permanent record of what
-changed. Events are never replayed.
+changed.
 
 ## How it compares
 
