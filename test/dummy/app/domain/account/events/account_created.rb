@@ -5,6 +5,7 @@ class Account
       event_attributes :name
 
       validates :name, presence: true
+      validates :aggregate_id, absence: true, on: :create
     end
   end
 end

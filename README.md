@@ -183,6 +183,7 @@ class Customer
       event_attributes :first_name, :last_name, :email  # what it carries
 
       validates :first_name, :last_name, :email, presence: true # its own rules
+      validates :aggregate_id, absence: true, on: :create # creates only, never updates (see Updates)
     end
   end
 end
@@ -303,6 +304,26 @@ record". Without the validation, `CustomerUpdated.create(aggregate_id: params[:i
 with a missing id creates a new `Customer` instead of updating one — silently with a full
 payload, or with a `NOT NULL` error from the database with a partial one. With it, `save`
 returns `false` and nothing is written.
+
+The reverse holds for creation events: declare
+`validates :aggregate_id, absence: true, on: :create` on every one. A creation event that
+is given an `aggregate_id` loads that record and overwrites it. `save` returns `true`, and
+the log gains a second "created" event for a record that already existed. The id can arrive through a permit list shared with the update
+action (`permit(:aggregate_id, …)`, which also lets a client pick whose record to
+overwrite), an import row, or a call meant to record the creation of an existing row,
+which is what [`backfill!`](#backfilling-existing-records) is for. With the validation,
+`save` returns `false` and nothing is written:
+
+```ruby
+class CustomerCreated < RailsMicroEventSourcing::Event
+  aggregate_class Customer
+  event_attributes :first_name, :last_name, :email
+  validates :aggregate_id, absence: true, on: :create
+end
+```
+
+Keep `on: :create`. Once the event is saved, `aggregate_id` returns the id of the record it
+created, so without it every saved creation event would fail `valid?`.
 
 `aggregate_id` is virtual sugar — it is not a column. As input it names the record to
 load; as output `event.aggregate_id` mirrors the linked id.

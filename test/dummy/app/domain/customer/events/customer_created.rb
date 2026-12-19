@@ -7,6 +7,9 @@ class Customer
       validates :first_name, presence: true
       validates :last_name, presence: true
       validates :email, presence: true
+
+      # A present aggregate_id would load and overwrite an existing record.
+      validates :aggregate_id, absence: true, on: :create
     end
   end
 end
