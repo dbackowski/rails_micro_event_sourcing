@@ -683,6 +683,26 @@ gem itself never issues an `UPDATE` or `DELETE` against the log.
 Updates to the same aggregate are serialized with `SELECT ... FOR UPDATE` while the
 event is created, so concurrent writers to one aggregate are applied in order.
 
+`customer.events` lists events by `created_at`, which comes from the clock of the app server
+that wrote each event, not from the database. With several servers, two writes to one
+record that land closer together than the servers' clocks differ can be listed in the
+wrong order: the row holds the later write while the log shows it first, and
+`customer.events.last` returns the earlier one. NTP-synced servers usually differ by
+milliseconds, so this takes writes to one record almost at the same moment.
+
+For the exact order, sort by `id`:
+
+```ruby
+customer.events.reorder(:id)
+```
+
+The id is assigned under the same row lock, so it follows the order in which the record
+was actually changed. This holds for events that change the record; facts attached with
+`eventable:` don't take the lock, so their place is only as good as their insert time.
+Sorted by `id`, a [backfilled](#backfilling-existing-records) genesis event can also land
+after a fact written while the backfill ran; the default order leads with `created_at`,
+backdated on a backfill, to keep it first.
+
 ## License
 
 [MIT](MIT-LICENSE).
