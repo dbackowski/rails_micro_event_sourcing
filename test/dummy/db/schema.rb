@@ -10,9 +10,9 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.1].define(version: 2026_06_05_000000) do
+ActiveRecord::Schema[8.1].define(version: 2026_06_05_000000) do
   # These are extensions that must be enabled in order to support this database
-  enable_extension "plpgsql"
+  enable_extension "pg_catalog.plpgsql"
 
   create_table "accounts", force: :cascade do |t|
     t.string "name", null: false
@@ -39,5 +39,4 @@ ActiveRecord::Schema[7.1].define(version: 2026_06_05_000000) do
     t.index ["eventable_type", "eventable_id", "created_at", "id"], name: "index_rmes_events_on_eventable_and_created_at"
     t.index ["type"], name: "index_rails_micro_event_sourcing_events_on_type"
   end
-
 end
