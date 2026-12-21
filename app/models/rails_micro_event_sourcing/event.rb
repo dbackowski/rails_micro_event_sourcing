@@ -123,11 +123,13 @@ module RailsMicroEventSourcing
     # never re-validates, so nothing else would clear it. Not a callback: none
     # runs before validation on a save that skips validation.
     def save(...) # rubocop:disable Rails/ActiveRecordOverride
+      ensure_typed!
       reset_aggregate_record
       super
     end
 
     def save!(...)
+      ensure_typed!
       reset_aggregate_record
       super
     end
@@ -151,6 +153,17 @@ module RailsMicroEventSourcing
 
     def aggregate_class
       self.class.aggregate_class
+    end
+
+    # Rails fills `type` for subclasses only, so the base class (or building
+    # through `events` without `type:`) has none, and the NOT NULL column
+    # rejected it with a bare database error. Say what was meant instead.
+    def ensure_typed!
+      return if self[:type].present?
+
+      raise ArgumentError,
+            "#{self.class} is the base class and records no event — create a subclass, " \
+            'or pass type: when building through `events`.'
     end
 
     def capture_metadata

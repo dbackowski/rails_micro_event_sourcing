@@ -59,8 +59,11 @@ service objects.
 5. `before_create :ensure_eventable_id_intact` — raises if the linked record's id was
    changed by the cast to `eventable_id`. Runs for aggregate-less events too.
 
-Before any of that, `save`/`save!` clear the memoized aggregate, so nothing built
-outside this save is reused.
+Before any of that, `save`/`save!` raise `ArgumentError` on an event with no `type`
+(the base class, or `events.create!` without `type:`; Rails sets `type` on subclasses
+only, so the `NOT NULL` column would otherwise reject it with a bare database error —
+see [untyped_event_test.rb](test/models/untyped_event_test.rb)), then clear the
+memoized aggregate, so nothing built outside this save is reused.
 
 The event's own immutability is not a callback: `Event#readonly?` is `super ||
 persisted?`, so it is writable while being created and locked the instant it lands —
