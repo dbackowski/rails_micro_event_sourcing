@@ -4,7 +4,7 @@ volumes:
 
 services:
   postgres:
-    image: postgres:15.3-alpine
+    image: postgres:15-alpine
     volumes:
       - pg:/var/lib/postgresql/data
     ports:
