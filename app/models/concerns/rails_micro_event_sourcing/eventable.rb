@@ -3,7 +3,6 @@
 module RailsMicroEventSourcing
   module Eventable
     extend ActiveSupport::Concern
-    include ReadOnly
 
     included do
       class_attribute :enforce_events_only, instance_accessor: false, default: false
@@ -20,6 +19,22 @@ module RailsMicroEventSourcing
       def enforce_events_only!
         self.enforce_events_only = true
       end
+    end
+
+    # The write guard: once enforce_events_only! is declared, the record is
+    # read-only unless an event (or a data repair) opens write access on it.
+    def readonly?
+      return super unless self.class.enforce_events_only?
+
+      super || !@write_access
+    end
+
+    def enable_write_access!
+      @write_access = true
+    end
+
+    def disable_write_access!
+      @write_access = false
     end
   end
 end

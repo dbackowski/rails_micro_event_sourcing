@@ -33,8 +33,7 @@ the `rake app:db:*` ones, as above and in [CI](.github/workflows/ci.yml).
 | Path | What |
 |---|---|
 | [app/models/rails_micro_event_sourcing/event.rb](app/models/rails_micro_event_sourcing/event.rb) | The whole write path. Everything of substance lives here. |
-| [app/models/concerns/rails_micro_event_sourcing/eventable.rb](app/models/concerns/rails_micro_event_sourcing/eventable.rb) | `include` on an aggregate: adds `events`, `enforce_events_only!` |
-| [app/models/concerns/rails_micro_event_sourcing/read_only.rb](app/models/concerns/rails_micro_event_sourcing/read_only.rb) | Write guard — `readonly?` unless write access is explicitly opened |
+| [app/models/concerns/rails_micro_event_sourcing/eventable.rb](app/models/concerns/rails_micro_event_sourcing/eventable.rb) | `include` on an aggregate: adds `events`, `enforce_events_only!` and the write guard — `readonly?` unless write access is explicitly opened |
 | [app/models/rails_micro_event_sourcing/current_request.rb](app/models/rails_micro_event_sourcing/current_request.rb) | `ActiveSupport::CurrentAttributes` holding `metadata` |
 | [app/models/rails_micro_event_sourcing/application_record.rb](app/models/rails_micro_event_sourcing/application_record.rb) | Engine-owned abstract base — keeps `Event` off the host's `ApplicationRecord` |
 | [db/migrate/](db/migrate/) | The single `rails_micro_event_sourcing_events` table |
