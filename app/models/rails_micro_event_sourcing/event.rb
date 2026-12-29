@@ -5,8 +5,10 @@ module RailsMicroEventSourcing
     belongs_to :eventable, polymorphic: true, optional: true
     alias aggregate eventable
 
-    before_validation :reset_aggregate_record, on: :create
-    validate :aggregate_must_be_valid, if: :aggregate_class, on: :create
+    # Not `on: :create`: `save(context: :import)` replaces that context, and the
+    # aggregate would then be saved unvalidated.
+    before_validation :reset_aggregate_record, if: :new_record?
+    validate :aggregate_must_be_valid, if: -> { new_record? && aggregate_class }
     before_create :capture_metadata
     before_create :apply_to_aggregate, if: :aggregate_class
     before_create :ensure_eventable_id_intact
@@ -173,10 +175,12 @@ module RailsMicroEventSourcing
     # Only a missing aggregate is a validation error. The rescue also covers
     # `apply` and the aggregate's own validations, whose failed lookups are
     # bugs: re-raised with their own message, not blamed on aggregate_id.
+    # `exists?` gets a hash because it runs a bare array as SQL conditions, and
+    # aggregate_id may come straight from request params.
     def aggregate_must_be_valid
       errors.merge!(aggregate_record.errors) unless aggregate_record.valid?
     rescue ActiveRecord::RecordNotFound
-      raise if @aggregate_id.blank? || aggregate_class.exists?(@aggregate_id)
+      raise if @aggregate_id.blank? || aggregate_class.exists?(aggregate_class.primary_key => @aggregate_id)
 
       errors.add(:aggregate_id, 'does not reference an existing record')
     end
@@ -248,13 +252,13 @@ module RailsMicroEventSourcing
     # The lookup reads only aggregate_id, and apply_to_aggregate overwrites
     # eventable afterwards — so an eventable set by the caller (eventable:,
     # or building through `events`) would be silently replaced by a freshly
-    # built record. Every such path sets eventable_type before save; the
-    # documented aggregate_id path never does.
+    # built record. Every such path sets eventable_type or, given raw,
+    # eventable_id before save; the documented aggregate_id path sets neither.
     def find_or_build_aggregate
-      if self[:eventable_type].present?
+      if self[:eventable_type].present? || self[:eventable_id].present?
         raise ArgumentError,
               "#{self.class} finds its #{aggregate_class} by aggregate_id: — " \
-              'eventable: and building through `events` are for aggregate-less events.'
+              'eventable:, eventable_id: and building through `events` are for aggregate-less events.'
       end
 
       return aggregate_class.new if @aggregate_id.blank?

@@ -48,6 +48,12 @@ module RailsMicroEventSourcing
       end
     end
 
+    # The aggregate_id reader mirrors eventable_id, so a raw one satisfied
+    # `validates :aggregate_id, presence: true` while the lookup never saw it.
+    test 'a raw eventable_id: raises instead of building a new record' do
+      assert_rejected { Customer::Events::CustomerUpdated.create!(eventable_id: @owner.id, **UPDATE) }
+    end
+
     test 'the error names aggregate_id: as the way to target a record' do
       error = assert_raises(ArgumentError) do
         Customer::Events::CustomerUpdated.create!(eventable: @owner, **UPDATE)

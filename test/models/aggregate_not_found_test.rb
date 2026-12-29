@@ -57,6 +57,20 @@ module RailsMicroEventSourcing
       assert_includes event.errors[:aggregate_id], 'does not reference an existing record'
     end
 
+    # The follow-up `exists?` took the id as is, and `exists?` reads an array as
+    # SQL conditions — so `?id[]=…` in an unfiltered param ran as the WHERE clause.
+    test 'an array aggregate_id is never run as SQL' do
+      queries = capture_sql do
+        event = Customer::Events::CustomerUpdated.new(aggregate_id: ["1=1 OR 'injected'=''"], email: 'new@example.com')
+
+        assert_not event.save
+        assert_includes event.errors[:aggregate_id], 'does not reference an existing record'
+      end
+
+      assert_not_empty queries
+      assert_empty(queries.grep(/injected/))
+    end
+
     test 'a failed lookup in apply on a create event raises with its own message' do
       error = assert_raises(ActiveRecord::RecordNotFound) do
         CustomerSignedUp.new(first_name: 'A', last_name: 'B', email: 'a@example.com').save
@@ -87,6 +101,14 @@ module RailsMicroEventSourcing
           CustomerSignedUp.create(first_name: 'A', last_name: 'B', email: 'a@example.com')
         end
       end
+    end
+
+    private
+
+    def capture_sql(&)
+      queries = []
+      ActiveSupport::Notifications.subscribed(->(event) { queries << event.payload[:sql] }, 'sql.active_record', &)
+      queries
     end
   end
 end

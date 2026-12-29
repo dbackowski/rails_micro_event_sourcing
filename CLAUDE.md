@@ -99,6 +99,11 @@ so concurrent writers to one aggregate serialize.
   check — `save!` raising inside `before_create` would make `event.save` raise rather
   than return `false` with `event.errors`. Covered in
   [event_test.rb](test/models/event_test.rb).
+- **The aggregate check is conditioned on `new_record?`, not `on: :create`.**
+  `save(context: :import)` replaces the `:create` context, so the check was skipped while
+  `apply_to_aggregate` still saved with `validate: false`: an invalid aggregate was stored
+  and `save` returned `true`. See
+  [event_validation_context_test.rb](test/models/event_validation_context_test.rb).
 - **Write access is closed in `ensure`, not on the line after the save.** If the
   aggregate's `save!` raises, a trailing `disable_write_access!` never runs, and the
   aggregate's `after_rollback` — which Rails runs on that same object, after the
@@ -114,7 +119,9 @@ so concurrent writers to one aggregate serialize.
   record — returned `false` with "does not reference an existing record", on a valid id
   or on a create event with none, and the bug never reached an error tracker. Don't
   narrow it by `e.model`: a lookup of another record of the aggregate's own class
-  passes that check. See [aggregate_not_found_test.rb](test/models/aggregate_not_found_test.rb).
+  passes that check. `exists?` must get a hash, never the bare id: it runs an array as
+  SQL conditions, so an unfiltered `?id[]=…` param was an SQL injection. See
+  [aggregate_not_found_test.rb](test/models/aggregate_not_found_test.rb).
 - **`event_attributes` defines methods on the event class**, so a declared name matching
   a real column (`metadata`, `payload`, `type`, `created_at`) shadows that column's
   accessor. Internals must use `self[:payload]` / `read_attribute` — never the public
@@ -133,11 +140,13 @@ so concurrent writers to one aggregate serialize.
   changing the record is `eventable:`. See
   [no_aggregate_event_test.rb](test/models/no_aggregate_event_test.rb).
 - **The aggregate lookup reads only `aggregate_id`, so a caller-set `eventable` must be
-  rejected, not ignored.** `find_or_build_aggregate` raises when `eventable_type` is
-  already present on an aggregate-backed event. Without that, `eventable:` or building
-  through `events` saw no `aggregate_id`, built a brand-new record, applied the update
-  to it, and `apply_to_aggregate` overwrote `eventable` to point there — the intended
-  record untouched, nothing raised. The mirror of the `aggregate_id` rule above:
+  rejected, not ignored.** `find_or_build_aggregate` raises when `eventable_type` or
+  `eventable_id` is already present on an aggregate-backed event (a raw `eventable_id:`
+  sets no type, yet satisfies `validates :aggregate_id, presence: true` through the
+  reader). Without that, `eventable:` or building through `events` saw no
+  `aggregate_id`, built a brand-new record, applied the update to it, and
+  `apply_to_aggregate` overwrote `eventable` to point there — the intended record
+  untouched, nothing raised. The mirror of the `aggregate_id` rule above:
   aggregate events take `aggregate_id:`, facts take `eventable:`. See
   [aggregate_lookup_test.rb](test/models/aggregate_lookup_test.rb).
 - **The aggregate lookup honours the model's `default_scope`; don't make it `unscoped`.**

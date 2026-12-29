@@ -201,7 +201,8 @@ With the validation, `save` returns `false` and nothing is written.
 
 `aggregate_id` is not a column. As input it names the record to load; as output it mirrors
 the linked id. It is the *only* way to point an event that has an `aggregate_class` at a
-record: passing `eventable:` or building through `customer.events` raises `ArgumentError`.
+record: passing `eventable:` or `eventable_id:`, or building through `customer.events`,
+raises `ArgumentError`.
 The rule in one line: **events that change a record take `aggregate_id:`; facts about a
 record take `eventable:`.**
 
@@ -227,6 +228,7 @@ every attribute:
 class AccountCredited < RailsMicroEventSourcing::Event
   aggregate_class Account
   event_attributes :amount
+  validates :aggregate_id, presence: true
   validates :amount, numericality: { greater_than: 0 }
 
   def apply(account)
@@ -568,12 +570,18 @@ model. To remove an enforced record, see [Deleting an aggregate](#deleting-an-ag
 
 The gem deliberately doesn't chase the rest: every way Ruby can reach a table means
 fighting ActiveRecord, and it still wouldn't stop a `psql` session. For a real guarantee,
-use the database. The events table is insert-only by design, so a grant says exactly that:
+use the database. The events table is insert-only by design, so grants can say exactly that:
 
 ```sql
 GRANT INSERT, SELECT ON rails_micro_event_sourcing_events TO your_app_role;
+GRANT USAGE ON SEQUENCE rails_micro_event_sourcing_events_id_seq TO your_app_role;
 -- no UPDATE, no DELETE: the audit log is append-only at the database level
 ```
+
+This only restricts a role that doesn't own the table. PostgreSQL gives the owner every
+privilege, and the owner is whichever role ran the migration, so run migrations as a
+different role from the one your app connects with. If the app role already holds wider
+privileges on the table, `REVOKE` them first.
 
 Your own tables get no equivalent, because the gem has to `UPDATE` them when applying an
 event.
