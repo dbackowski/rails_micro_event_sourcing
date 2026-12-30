@@ -150,6 +150,10 @@ model's own validations count too; their failures land in `event.errors`, so `sa
 `false` rather than raising. A database constraint with no matching validation, such as a
 bare unique index, still raises (`ActiveRecord::RecordNotUnique`) as in plain Rails.
 
+Because both sets of validations run, a rule declared on the event *and* on the model
+reports its message twice ("First name can't be blank" two times). Declare each rule once:
+on the model if it must hold for every write, on the event if it is specific to that change.
+
 ```ruby
 def create
   event = Customer::Events::CustomerCreated.new(customer_params)
@@ -178,8 +182,14 @@ class Customer
   end
 end
 
-Customer::Events::CustomerUpdated.create!(aggregate_id: customer.id, email: "new@example.com")
+event = Customer::Events::CustomerUpdated.create!(aggregate_id: customer.id, email: "new@example.com")
+
+event.aggregate.email  # => "new@example.com"
+customer.email         # => the old value, until customer.reload
 ```
+
+The event loads the record itself, under a lock, so a `customer` object you already hold is
+not updated. Use `event.aggregate` from there on, or call `customer.reload`.
 
 Whether an event creates or updates is decided by `aggregate_id` alone: blank builds a new
 record, present loads that one. So declare a validation on it in every event:
@@ -394,6 +404,11 @@ Customer.find_each do |customer|
 end
 ```
 
+Run it *before* your app emits events for those existing records. `backfill!` skips a record
+that already has any event, so a single update event, or a login failure linked with
+`eventable:`, leaves that record without a genesis event for good: the log then never shows
+the state it started from.
+
 Each backfilled event:
 
 - **stores a full snapshot** of the row in `payload`: every column, including
@@ -422,6 +437,9 @@ Customer::Events::CustomerCreated.backfill!(
   metadata: { backfilled: true }
 )
 ```
+
+A table with a `binary` column needs that override, because raw bytes can't be stored in the
+payload; see [Binary data](#binary-data).
 
 `backfill!` raises `ArgumentError`, writing nothing, when:
 
@@ -650,6 +668,22 @@ and an event that failed afterwards would leave a change with no record of it.
 
 `connects_to` on your `ApplicationRecord` (for read replicas, say) is fine: that *is* the
 primary connection. So are facts linked with `eventable:`, which write only the event.
+
+### Binary data
+
+The payload is JSON, which can't hold raw bytes. An event carrying an image or other binary
+value, or a [backfill](#backfilling-existing-records) of a row that has one, raises (usually
+`JSON::GeneratorError`) and writes nothing. It depends on the value, not the column: empty
+columns and plain text pass, so a backfill can work on one database and stop at a single
+row on another. Leave the column out of the snapshot:
+
+```ruby
+Document::Events::DocumentCreated.backfill!(document, payload: document.attributes.except("data"))
+```
+
+An event that has to carry bytes can take them Base64-encoded and decode them in
+[`apply`](#custom-apply). They stay in the log for good, so for anything large, record a
+checksum or a storage key instead.
 
 ### Event attribute names
 
