@@ -2,6 +2,10 @@
 
 module RailsMicroEventSourcing
   class Event < ApplicationRecord
+    # Names event_attributes must refuse that dangerous_attribute_method? misses:
+    # Rails allows `id` as a column, and the rest are this class's own API.
+    RESERVED_ATTRIBUTE_NAMES = %w[id apply aggregate aggregate_id eventable].freeze
+
     belongs_to :eventable, polymorphic: true, optional: true
     alias aggregate eventable
 
@@ -24,6 +28,7 @@ module RailsMicroEventSourcing
       def event_attributes(*names)
         names.each do |name|
           key = name.to_s
+          ensure_attribute_name_free!(key)
           define_method(name) { (self[:payload] || {})[key] }
           define_method("#{name}=") { |value| self[:payload] = (self[:payload] || {}).merge(key => value) }
         end
@@ -64,6 +69,16 @@ module RailsMicroEventSourcing
       end
 
       private
+
+      # The generated accessors would replace the event's own methods: with
+      # `:id`, event.id returned the payload value instead of the row's id.
+      def ensure_attribute_name_free!(key)
+        return unless RESERVED_ATTRIBUTE_NAMES.include?(key) || dangerous_attribute_method?(key)
+
+        raise ArgumentError,
+              "#{name} cannot declare `event_attributes :#{key}` — the event itself already uses ##{key}. " \
+              'Pick another name and override `apply` to set it on the aggregate.'
+      end
 
       def ensure_backfillable!(aggregate)
         raise ArgumentError, "#{name} has no aggregate_class" unless aggregate_class

@@ -126,6 +126,10 @@ so concurrent writers to one aggregate serialize.
   a real column (`metadata`, `payload`, `type`, `created_at`) shadows that column's
   accessor. Internals must use `self[:payload]` / `read_attribute` — never the public
   reader. See [attribute_shadowing_test.rb](test/models/attribute_shadowing_test.rb).
+  Names the event can't work without raise at declaration instead: `id` made `event.id`
+  return the payload value. `RESERVED_ATTRIBUTE_NAMES` holds only what Rails'
+  `dangerous_attribute_method?` misses; column names stay allowed on purpose. See
+  [reserved_attribute_names_test.rb](test/models/reserved_attribute_names_test.rb).
 - **`aggregate_class` and `event_attributes` both inherit** through subclasses. Walking
   `superclass` in the class methods is load-bearing; without it a subclass degrades into
   an aggregate-less audit row. See [event_inheritance_test.rb](test/models/event_inheritance_test.rb).

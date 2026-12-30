@@ -646,6 +646,20 @@ Don't name an event attribute after a column of the events table (`metadata`, `p
 returns the *payload* value while the column keeps being stamped as usual: two live values,
 no error.
 
+Names the event itself depends on raise `ArgumentError` when the class loads: `id`,
+`apply`, `aggregate`, `aggregate_id`, `eventable`, and ActiveRecord's own methods, such as
+`errors`, `changes` or `transaction`. To choose the new record's id yourself, carry it under
+another name and set it in [`apply`](#custom-apply):
+
+```ruby
+event_attributes :customer_id, :first_name
+
+def apply(customer)
+  customer.id = customer_id
+  customer.first_name = first_name
+end
+```
+
 ## License
 
 [MIT](MIT-LICENSE).
