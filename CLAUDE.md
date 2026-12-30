@@ -85,6 +85,12 @@ so concurrent writers to one aggregate serialize.
   (a state-derived `apply` lost a concurrent update). No callback can do this; none
   runs before validation on a save that skips it. See
   [event_stale_aggregate_test.rb](test/models/event_stale_aggregate_test.rb).
+- **`reset_aggregate_record` also drops the link the gem set.** A rollback makes the event
+  new again but leaves `eventable` on it, and `find_or_build_aggregate` then refused the
+  gem's own link as the caller's, so a retry after a deadlock raised a misleading
+  `ArgumentError`. It must compare by identity with `@aggregate_record`, so a caller-set
+  `eventable` still raises, and only on a new record, so a saved event keeps its link. See
+  [event_retry_test.rb](test/models/event_retry_test.rb).
 - **The payload and `aggregate_id` are frozen once validated.**
   `ensure_aggregate_inputs_unchanged!` raises if a `before_save`/`before_create` on the
   event edits them after the aggregate was built — otherwise the log stores the edited

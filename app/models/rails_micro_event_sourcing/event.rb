@@ -249,7 +249,12 @@ module RailsMicroEventSourcing
             'make the change in before_validation instead of before_save/before_create.'
     end
 
+    # A rollback leaves the link apply_to_aggregate set on an event that is new
+    # again, and find_or_build_aggregate would refuse it as the caller's. Only
+    # the gem's own is dropped: the target is the very object it built.
     def reset_aggregate_record
+      own_link = @aggregate_record && association(:eventable).target.equal?(@aggregate_record)
+      self.eventable = nil if new_record? && own_link
       @aggregate_record = nil
     end
 
