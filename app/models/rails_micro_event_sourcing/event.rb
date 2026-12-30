@@ -42,6 +42,7 @@ module RailsMicroEventSourcing
 
       def backfill!(aggregate, payload: nil, created_at: nil, metadata: nil)
         ensure_backfillable!(aggregate)
+        ensure_shared_connection!
         ensure_eventable_id_fits!(aggregate, type_for_attribute('eventable_id').cast(aggregate.id))
 
         # The row lock an event takes, so overlapping backfills — and events —
@@ -66,6 +67,16 @@ module RailsMicroEventSourcing
         raise ArgumentError,
               "#{record.class} id #{record.id.inspect} does not fit #{table_name}.eventable_id, which would " \
               "store #{stored.inspect} — change the column's type to :uuid, or to :string if your models mix key types."
+      end
+
+      # One transaction and one row lock cannot span two connections: the
+      # aggregate would commit on its own, even when the event then fails.
+      def ensure_shared_connection! # :nodoc:
+        return if aggregate_class.connection_pool == connection_pool
+
+        raise ArgumentError,
+              "#{aggregate_class} and #{name} use different database connections, so they cannot be saved in " \
+              'one transaction — the events table must share the connection of the models its events change.'
       end
 
       private
@@ -275,6 +286,7 @@ module RailsMicroEventSourcing
     # built record. Every such path sets eventable_type or, given raw,
     # eventable_id before save; the documented aggregate_id path sets neither.
     def find_or_build_aggregate
+      self.class.ensure_shared_connection!
       if self[:eventable_type].present? || self[:eventable_id].present?
         raise ArgumentError,
               "#{self.class} finds its #{aggregate_class} by aggregate_id: — " \

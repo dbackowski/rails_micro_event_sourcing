@@ -430,6 +430,7 @@ Customer::Events::CustomerCreated.backfill!(
   wrong one would block the right backfill for good);
 - the `aggregate_class` doesn't include `RailsMicroEventSourcing::Eventable`;
 - the record isn't persisted;
+- the model uses another database connection (see [Multiple databases](#multiple-databases));
 - its key doesn't fit `eventable_id` (see [UUID primary keys](#uuid-primary-keys)).
 
 Records hidden by a `default_scope` (discard, acts_as_paranoid) can be backfilled: pass
@@ -638,6 +639,17 @@ was actually changed. This holds for events that change the record; facts attach
 Sorted by `id`, a [backfilled](#backfilling-existing-records) genesis event can also land
 after a fact written while the backfill ran; the default order leads with `created_at`,
 backdated on a backfill, to keep it first.
+
+### Multiple databases
+
+An event and the model it changes are saved in one transaction, so they must share a
+database connection. The events table uses your app's primary one. If a model connects
+elsewhere, through `connects_to` on its base class, an event with that `aggregate_class`
+raises `ArgumentError` and writes nothing: the model would otherwise be saved on its own,
+and an event that failed afterwards would leave a change with no record of it.
+
+`connects_to` on your `ApplicationRecord` (for read replicas, say) is fine: that *is* the
+primary connection. So are facts linked with `eventable:`, which write only the event.
 
 ### Event attribute names
 

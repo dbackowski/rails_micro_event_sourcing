@@ -110,6 +110,12 @@ so concurrent writers to one aggregate serialize.
   `apply_to_aggregate` still saved with `validate: false`: an invalid aggregate was stored
   and `save` returned `true`. See
   [event_validation_context_test.rb](test/models/event_validation_context_test.rb).
+- **The aggregate must share the event's connection pool.** With `connects_to` on the
+  aggregate's base, each of its statements committed alone: a failed event left its change
+  on the row with no log entry, and the row lock ended with the read, losing concurrent
+  updates. `ensure_shared_connection!` runs before the lookup and in `backfill!`. It
+  compares pools, not database configs: two pools on one database split the transaction
+  just the same. See [separate_connection_test.rb](test/models/separate_connection_test.rb).
 - **Write access is closed in `ensure`, not on the line after the save.** If the
   aggregate's `save!` raises, a trailing `disable_write_access!` never runs, and the
   aggregate's `after_rollback` — which Rails runs on that same object, after the
